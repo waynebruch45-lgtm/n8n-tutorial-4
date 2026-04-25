@@ -1,0 +1,484 @@
+{
+  "name": "Sharp Story Finance — Full Autopilot v3",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "authentication": "oAuth2",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "options": {}
+      },
+      "id": "89683da9-4993-4957-b0af-bdaa4984cec8",
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        -880,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json['D'] }}",
+              "operation": "equals",
+              "value2": "ready"
+            }
+          ]
+        }
+      },
+      "id": "036528b6-e92a-4628-b676-f0f9ab9ccba8",
+      "name": "Check Status Ready",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -656,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOUR_GROQ_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"You are a finance documentary scriptwriter. Write in an investigative, uncomfortable-truth style. Never use false hope. Always end with a harsh but empowering reality. Return ONLY valid JSON, no markdown, no backticks.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Write a YouTube finance script on: {{ $json['A'] }}\\nAngle: {{ $json['B'] }}\\nLength: {{ $json['C'] }} minutes\\n\\nReturn this EXACT JSON structure with no extra text:\\n{\\n  \\\"video_title\\\": \\\"\\\",\\n  \\\"thumbnail_big_text\\\": \\\"3 WORDS MAX\\\",\\n  \\\"thumbnail_sub_text\\\": \\\"short phrase\\\",\\n  \\\"hook\\\": \\\"opening 30 seconds narration\\\",\\n  \\\"sections\\\": [{\\\"title\\\": \\\"\\\", \\\"narration\\\": \\\"\\\", \\\"b_roll_keyword\\\": \\\"\\\", \\\"duration_seconds\\\": 60}],\\n  \\\"cta\\\": \\\"closing call to action\\\",\\n  \\\"tags\\\": [],\\n  \\\"description\\\": \\\"150 word YouTube description\\\"\\n}\"\n    }\n  ],\n  \"temperature\": 0.7,\n  \"max_tokens\": 3000\n}",
+        "options": {}
+      },
+      "id": "790a6ed2-af5c-4acb-b43a-3c041359d167",
+      "name": "Groq Generate Script",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -448,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\nconst content = response.choices[0].message.content;\nconst cleaned = content.replace(/```json|```/g, '').trim();\n\nlet script;\ntry {\n  script = JSON.parse(cleaned);\n} catch(e) {\n  throw new Error('Failed to parse script: ' + e.message);\n}\n\nconst fullNarration = script.hook + ' ' + \n  script.sections.map(s => s.narration).join(' ') + \n  ' ' + script.cta;\n\nconst brollKeywords = script.sections.map(s => s.b_roll_keyword);\nconst safeTitle = (script.video_title || 'video').replace(/[^a-z0-9]/gi, '_').toLowerCase();\n\nreturn [{\n  json: {\n    ...script,\n    full_narration: fullNarration,\n    broll_keywords: brollKeywords,\n    safe_title: safeTitle,\n    topic: $('Google Sheets Trigger').first().json['A']\n  }\n}];"
+      },
+      "id": "8a441b60-731c-439c-aee0-19b54f62017d",
+      "name": "Parse Script JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -224,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "YOUR_GOOGLE_AI_STUDIO_API_KEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [{\"parts\": [{\"text\": \"{{ $json.full_narration }}\"}]}],\n  \"generationConfig\": {\n    \"responseModalities\": [\"AUDIO\"],\n    \"speechConfig\": {\n      \"voiceConfig\": {\n        \"prebuiltVoiceConfig\": {\"voiceName\": \"Puck\"}\n      }\n    }\n  }\n}",
+        "options": {}
+      },
+      "id": "2cfdb6d0-b1db-4dff-bcb6-49031e90a2a2",
+      "name": "Google TTS Puck Voice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ttsResponse = $input.first().json;\nconst audioData = ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;\n\nif (!audioData) {\n  throw new Error('No audio data from TTS. Check Google AI Studio API key.');\n}\n\nconst scriptData = $('Parse Script JSON').first().json;\n\nreturn [{\n  json: {\n    ...scriptData,\n    audio_base64: audioData,\n    audio_filename: scriptData.safe_title + '.mp3'\n  }\n}];"
+      },
+      "id": "6f0929eb-013f-44b8-a660-e00e1121c4b4",
+      "name": "Extract Audio Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://api.pexels.com/videos/search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "={{ $('Parse Script JSON').first().json.broll_keywords[0] }} finance money"
+            },
+            {
+              "name": "per_page",
+              "value": "8"
+            },
+            {
+              "name": "orientation",
+              "value": "landscape"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "YOUR_PEXELS_API_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bfa58aa1-4038-4386-941d-6abb37fc874b",
+      "name": "Pexels Fetch Footage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        0,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const pexelsData = $input.first().json;\nconst scriptData = $('Parse Script JSON').first().json;\n\n// Get HD video URLs - pick top clips\nconst videoUrls = (pexelsData.videos || []).slice(0, 6).map(v => ({\n  id: v.id,\n  url: v.video_files?.find(f => f.quality === 'hd')?.link || \n       v.video_files?.find(f => f.quality === 'sd')?.link ||\n       v.video_files?.[0]?.link,\n  duration: v.duration,\n  thumbnail: v.image\n})).filter(v => v.url);\n\nreturn [{\n  json: {\n    ...scriptData,\n    stock_footage: videoUrls,\n    footage_count: videoUrls.length,\n    footage_urls_plain: videoUrls.map(v => v.url)\n  }\n}];"
+      },
+      "id": "68c9edb7-def0-449b-9f9c-b5c6f0aa8538",
+      "name": "Extract Footage URLs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// MERGE: Wait for both TTS audio and Pexels footage before proceeding\n// This node receives from both branches via Merge node\nconst audioData = $('Extract Audio Data').first().json;\nconst footageData = $('Extract Footage URLs').first().json;\nconst scriptData = $('Parse Script JSON').first().json;\n\n// Calculate per-clip duration based on total sections\nconst totalSectionDuration = scriptData.sections.reduce((sum, s) => sum + (s.duration_seconds || 60), 0);\nconst hookDuration = 30;\nconst ctaDuration = 20;\nconst totalDuration = hookDuration + totalSectionDuration + ctaDuration;\n\n// Assign footage clips to sections\nconst clips = footageData.stock_footage || [];\nconst sections = scriptData.sections || [];\n\nconst clipAssignments = sections.map((section, i) => ({\n  section_title: section.title,\n  clip_url: clips[i % clips.length]?.url || clips[0]?.url,\n  duration: section.duration_seconds || 60,\n  text_overlay: section.title\n}));\n\nreturn [{\n  json: {\n    safe_title: scriptData.safe_title,\n    video_title: scriptData.video_title,\n    thumbnail_big_text: scriptData.thumbnail_big_text,\n    thumbnail_sub_text: scriptData.thumbnail_sub_text,\n    tags: scriptData.tags,\n    description: scriptData.description,\n    audio_base64: audioData.audio_base64,\n    audio_filename: audioData.audio_filename,\n    stock_footage: footageData.stock_footage,\n    clip_assignments: clipAssignments,\n    total_duration: totalDuration,\n    footage_urls_plain: footageData.footage_urls_plain\n  }\n}];"
+      },
+      "id": "79a488ab-b4d6-490f-8ce4-ca566061598b",
+      "name": "Merge Audio and Footage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate FFmpeg shell script for video assembly\nconst data = $input.first().json;\nconst clips = data.stock_footage || [];\nconst sections = data.clip_assignments || [];\nconst safeTitle = data.safe_title;\n\n// Build FFmpeg commands\nlet downloadCmds = [];\nlet ffmpegInputs = [];\nlet filterParts = [];\n\n// Download audio\ndownloadCmds.push(`# Decode base64 audio`);\ndownloadCmds.push(`echo '${data.audio_base64}' | base64 -d > /tmp/${safeTitle}_audio.mp3`);\n\n// Download each unique clip\nconst uniqueUrls = [...new Set(clips.map(c => c.url))];\nuniqueUrls.forEach((url, i) => {\n  downloadCmds.push(`curl -L -o /tmp/clip_${i}.mp4 \"${url}\"`);\n});\n\n// Build FFmpeg concat filter\nconst clipCount = Math.min(clips.length, sections.length);\nfor (let i = 0; i < clipCount; i++) {\n  const clipIdx = i % uniqueUrls.length;\n  const duration = sections[i]?.duration || 60;\n  ffmpegInputs.push(`-ss 0 -t ${duration} -i /tmp/clip_${clipIdx}.mp4`);\n  filterParts.push(`[${i}:v]scale=1920:1080,setsar=1[v${i}]`);\n}\n\nconst concatInputs = filterParts.map((_, i) => `[v${i}]`).join('');\nconst concatFilter = filterParts.join(';') + `;${concatInputs}concat=n=${clipCount}:v=1:a=0[outv]`;\n\nconst ffmpegCmd = `ffmpeg ${ffmpegInputs.join(' ')} \\\\\n  -i /tmp/${safeTitle}_audio.mp3 \\\\\n  -filter_complex \"${concatFilter}\" \\\\\n  -map \"[outv]\" -map ${clipCount}:a \\\\\n  -c:v libx264 -c:a aac \\\\\n  -shortest \\\\\n  /tmp/${safeTitle}_final.mp4`;\n\nconst fullScript = [\n  '#!/bin/bash',\n  '# Sharp Story Finance — Auto Assembly Script',\n  `# Video: ${data.video_title}`,\n  '',\n  '# Step 1: Download clips and audio',\n  ...downloadCmds,\n  '',\n  '# Step 2: Assemble video with FFmpeg',\n  ffmpegCmd,\n  '',\n  `echo \"Done! Output: /tmp/${safeTitle}_final.mp4\"`\n].join('\\n');\n\nreturn [{\n  json: {\n    ...data,\n    ffmpeg_script: fullScript,\n    output_filename: safeTitle + '_final.mp4'\n  }\n}];"
+      },
+      "id": "eabb721b-3302-4200-bc3c-2157c2adc09e",
+      "name": "Generate FFmpeg Script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        688,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=#!/bin/bash\nset -e\n\nSAFE_TITLE=\"{{ $json.safe_title }}\"\nAUDIO_B64=\"{{ $json.audio_base64 }}\"\n\necho \"[1/4] Decoding audio...\"\necho \"$AUDIO_B64\" | base64 -d > /tmp/${SAFE_TITLE}_audio.mp3\n\necho \"[2/4] Downloading stock clips...\"\nCLIPS='{{ JSON.stringify($json.footage_urls_plain) }}'\n\n# Download first 4 clips only (enough for assembly)\nCLIP_URLS=$(echo $CLIPS | python3 -c \"import sys,json; urls=json.load(sys.stdin); [print(u) for u in urls[:4]]\")\n\ni=0\nwhile IFS= read -r url; do\n  echo \"Downloading clip $i...\"\n  curl -s -L -o \"/tmp/clip_${i}.mp4\" \"$url\"\n  i=$((i+1))\ndone <<< \"$CLIP_URLS\"\n\necho \"[3/4] Assembling video with FFmpeg...\"\n\n# Create file list for concat\necho \"file '/tmp/clip_0.mp4'\" > /tmp/filelist.txt\necho \"file '/tmp/clip_1.mp4'\" >> /tmp/filelist.txt\necho \"file '/tmp/clip_2.mp4'\" >> /tmp/filelist.txt\necho \"file '/tmp/clip_3.mp4'\" >> /tmp/filelist.txt\n\n# Concat clips\nffmpeg -y -f concat -safe 0 -i /tmp/filelist.txt \\\n  -vf \"scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080\" \\\n  -c:v libx264 -preset fast -crf 23 \\\n  /tmp/${SAFE_TITLE}_video_only.mp4 2>/dev/null\n\n# Merge with audio\nffmpeg -y \\\n  -i /tmp/${SAFE_TITLE}_video_only.mp4 \\\n  -i /tmp/${SAFE_TITLE}_audio.mp3 \\\n  -c:v copy -c:a aac \\\n  -shortest \\\n  /tmp/${SAFE_TITLE}_final.mp4 2>/dev/null\n\necho \"[4/4] Done!\"\nls -lh /tmp/${SAFE_TITLE}_final.mp4\necho \"OUTPUT_FILE=/tmp/${SAFE_TITLE}_final.mp4\""
+      },
+      "id": "357a10a8-a7b9-45d5-a905-2f150a1da53d",
+      "name": "FFmpeg Assemble Video",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        912,
+        144
+      ],
+      "notes": "Runs FFmpeg on your n8n server. Requires FFmpeg installed on Render. Downloads clips + merges with audio."
+    },
+    {
+      "parameters": {
+        "jsCode": "const cmdOutput = $input.first().json;\nconst prevData = $('Generate FFmpeg Script').first().json;\n\n// Check if assembly succeeded\nconst stdout = cmdOutput.stdout || '';\nconst outputFile = stdout.match(/OUTPUT_FILE=(.+)/)?.[1]?.trim();\n\nif (!outputFile) {\n  // FFmpeg failed - fallback to manual note\n  return [{\n    json: {\n      ...prevData,\n      assembly_status: 'failed',\n      assembly_note: 'FFmpeg assembly failed. Use the footage URLs and audio file manually in CapCut.',\n      output_path: null\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ...prevData,\n    assembly_status: 'success',\n    output_path: outputFile,\n    assembly_note: 'Video assembled successfully by FFmpeg'\n  }\n}];"
+      },
+      "id": "ccaf569b-d612-410f-bcf5-9f4b78ec64fe",
+      "name": "Check Assembly Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $json.safe_title }}_final.mp4",
+        "driveId": {
+          "mode": "list",
+          "value": "myDrive"
+        },
+        "folderId": {
+          "mode": "id",
+          "value": "YOUR_GOOGLE_DRIVE_FOLDER_ID_VIDEOS"
+        },
+        "options": {}
+      },
+      "id": "fb5644de-b12e-4d1b-9bb7-cf74184967b9",
+      "name": "Upload Video to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1344,
+        144
+      ],
+      "notes": "Uploads final MP4 to Google Drive videos folder"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "1b5623c5-f822-4366-b792-3cfdd7dd0c07",
+      "name": "Save to Sheets Output",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1568,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": ""
+        }
+      },
+      "id": "67683d83-e564-4eb5-ac45-7f8d81334d22",
+      "name": "Update Status Done",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1792,
+        144
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Check Status Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Status Ready": {
+      "main": [
+        [
+          {
+            "node": "Groq Generate Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Generate Script": {
+      "main": [
+        [
+          {
+            "node": "Parse Script JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Script JSON": {
+      "main": [
+        [
+          {
+            "node": "Google TTS Puck Voice",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pexels Fetch Footage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google TTS Puck Voice": {
+      "main": [
+        [
+          {
+            "node": "Extract Audio Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Audio Data": {
+      "main": [
+        [
+          {
+            "node": "Merge Audio and Footage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pexels Fetch Footage": {
+      "main": [
+        [
+          {
+            "node": "Extract Footage URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Audio and Footage": {
+      "main": [
+        [
+          {
+            "node": "Generate FFmpeg Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate FFmpeg Script": {
+      "main": [
+        [
+          {
+            "node": "FFmpeg Assemble Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FFmpeg Assemble Video": {
+      "main": [
+        [
+          {
+            "node": "Check Assembly Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Assembly Result": {
+      "main": [
+        [
+          {
+            "node": "Upload Video to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Video to Drive": {
+      "main": [
+        [
+          {
+            "node": "Save to Sheets Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Sheets Output": {
+      "main": [
+        [
+          {
+            "node": "Update Status Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "",
+  "meta": {
+    "instanceId": "a7f921985a90d40c51d2f5a45b266d0a630fb90c26ad89b24a624ec69e6099ee"
+  },
+  "tags": []
+}
